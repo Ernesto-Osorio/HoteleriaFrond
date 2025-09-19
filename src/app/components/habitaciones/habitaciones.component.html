@@ -1,0 +1,253 @@
+<div class="container-fluid mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2>
+        <i class="fa fa-bed me-2"></i>
+        Gestión de Habitaciones
+      </h2>
+      <small class="text-muted">
+        Usuario: <strong>{{ getTipoUsuario() }}</strong> | 
+        Permisos: 
+        <span class="badge bg-info me-1" *ngIf="permisos.ver">Ver</span>
+        <span class="badge bg-success me-1" *ngIf="permisos.crear">Crear</span>
+        <span class="badge bg-warning me-1" *ngIf="permisos.editar">Editar</span>
+        <span class="badge bg-danger me-1" *ngIf="permisos.eliminar">Eliminar</span>
+        <span class="badge bg-primary me-1" *ngIf="permisos.cambiarPrecios">Precios</span>
+      </small>
+    </div>
+    <div *ngIf="puedeCrear(); else noPermisoCrear">
+      <button (click)="toggleForm()" class="btn btn-success">
+        <i class="fa fa-plus me-1"></i>
+        Registrar Habitación
+      </button>
+    </div>
+    <ng-template #noPermisoCrear>
+      <div class="text-muted">
+        <small>
+          <i class="fa fa-info-circle me-1"></i>
+          Solo los gerentes pueden crear habitaciones
+        </small>
+      </div>
+    </ng-template>
+  </div>
+
+  <table class="table table-hover mt-3">
+    <thead class="table-dark">
+      <tr style="text-align: center;">
+        <th>#</th>
+        <th>Número</th>
+        <th>Tipo</th>
+        <th>Precio</th>
+        <th>Capacidad</th>
+        <th>Estado</th>
+        <th>Descripción</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="text-align: center;" *ngFor="let habitacion of habitaciones; let i = index">
+        <td>{{i + 1}}</td>
+        <td><strong>{{habitacion.numero}}</strong></td>
+        <td>
+          <span class="badge bg-info">{{habitacion.tipo}}</span>
+        </td>
+        <td>
+          <span class="text-success fw-bold">${{habitacion.precio | number:'1.2-2'}}</span>
+        </td>
+        <td>
+          <span class="badge bg-secondary">{{habitacion.capacidad}} persona(s)</span>
+        </td>
+        <td>
+          <span [ngClass]="{
+            'badge bg-success': habitacion.estado === 'Disponible',
+            'badge bg-danger': habitacion.estado === 'Ocupada', 
+            'badge bg-warning text-dark': habitacion.estado === 'En limpieza',
+            'badge bg-dark': habitacion.estado === 'En mantenimiento'
+          }">
+            {{ getEstadoIcon(habitacion.estado) }} {{habitacion.estado}}
+          </span>
+        </td>
+        <td>
+          <span class="text-muted" [title]="habitacion.descripcion">
+            {{habitacion.descripcion.length > 30 ? (habitacion.descripcion | slice:0:30) + '...' : habitacion.descripcion}}
+          </span>
+        </td>
+        <td>
+          <!-- Botón Editar - Solo si tiene permisos -->
+          <button *ngIf="puedeEditar()" 
+                  class="btn btn-primary btn-sm me-1" 
+                  (click)="editHabitacion(habitacion)"
+                  [title]="'Editar habitación ' + habitacion.numero">
+            <i class="fa fa-edit"></i> Editar
+          </button>
+          
+          <!-- Botón Eliminar - Solo gerentes -->
+          <button *ngIf="puedeEliminar()" 
+                  class="btn btn-danger btn-sm me-1" 
+                  (click)="deleteHabitacion(habitacion.id)"
+                  [title]="'Eliminar habitación ' + habitacion.numero">
+            <i class="fa fa-trash"></i> Eliminar
+          </button>
+          
+          <!-- Mensaje para usuarios sin permisos -->
+          <div *ngIf="!puedeEditar() && !puedeEliminar()" class="text-muted">
+            <small>
+              <i class="fa fa-eye me-1"></i>
+              Solo lectura
+            </small>
+          </div>
+          
+          <!-- Mensaje si solo puede editar pero no eliminar -->
+          <div *ngIf="puedeEditar() && !puedeEliminar()" class="text-muted">
+            <small>
+              <i class="fa fa-info-circle me-1"></i>
+              Sin permisos para eliminar
+            </small>
+          </div>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div *ngIf="showForm" class="card mt-4" style="max-width: 600px; margin: auto;">
+    <div class="card-header bg-dark text-white">
+      <h5>{{modalText}}</h5>
+    </div>
+    <div class="card-body">
+      <form [formGroup]="habitacionForm" (ngSubmit)="onSubmit()">
+        <!-- Número de Habitación -->
+        <div class="mb-3">
+          <label for="numero" class="form-label">Número de Habitación *</label>
+          <input id="numero" type="number" class="form-control" 
+                 [class.is-invalid]="habitacionForm.get('numero')?.invalid && habitacionForm.get('numero')?.touched"
+                 [class.is-valid]="habitacionForm.get('numero')?.valid && habitacionForm.get('numero')?.touched"
+                 formControlName="numero" min="1" required 
+                 placeholder="Ej: 101, 202, 305" />
+          <div *ngIf="habitacionForm.get('numero')?.invalid && habitacionForm.get('numero')?.touched" class="invalid-feedback">
+            {{ getErrorMessage('numero') }}
+          </div>
+          <div class="form-text">El número debe ser único y mayor a 0</div>
+        </div>
+        
+        <!-- Tipo de Habitación -->
+        <div class="mb-3">
+          <label for="tipo" class="form-label">Tipo de Habitación *</label>
+          <select id="tipo" class="form-select" 
+                  [class.is-invalid]="habitacionForm.get('tipo')?.invalid && habitacionForm.get('tipo')?.touched"
+                  [class.is-valid]="habitacionForm.get('tipo')?.valid && habitacionForm.get('tipo')?.touched"
+                  formControlName="tipo" required>
+            <option value="">Selecciona un tipo</option>
+            <option *ngFor="let tipo of tiposHabitacion" [value]="tipo.value">
+              {{ tipo.label }}
+            </option>
+          </select>
+          <div *ngIf="habitacionForm.get('tipo')?.invalid && habitacionForm.get('tipo')?.touched" class="invalid-feedback">
+            {{ getErrorMessage('tipo') }}
+          </div>
+        </div>
+
+        <!-- Precio - Solo gerentes pueden modificar -->
+        <div class="mb-3">
+          <label for="precio" class="form-label">
+            Precio por Noche *
+            <span *ngIf="!puedeCambiarPrecios()" class="badge bg-warning ms-1">Solo lectura</span>
+          </label>
+          <div class="input-group">
+            <span class="input-group-text">$</span>
+            <input id="precio" type="number" class="form-control" 
+                   [class.is-invalid]="habitacionForm.get('precio')?.invalid && habitacionForm.get('precio')?.touched"
+                   [class.is-valid]="habitacionForm.get('precio')?.valid && habitacionForm.get('precio')?.touched"
+                   formControlName="precio" min="0.01" step="0.01" required 
+                   [readonly]="!puedeCambiarPrecios()"
+                   placeholder="0.00" />
+          </div>
+          <div *ngIf="habitacionForm.get('precio')?.invalid && habitacionForm.get('precio')?.touched" class="invalid-feedback">
+            {{ getErrorMessage('precio') }}
+          </div>
+          <div class="form-text">
+            <span *ngIf="puedeCambiarPrecios()">Precio debe ser mayor a $0.01</span>
+            <span *ngIf="!puedeCambiarPrecios()" class="text-warning">
+              <i class="fa fa-lock me-1"></i>
+              Solo los gerentes pueden modificar precios
+            </span>
+          </div>
+        </div>
+
+        <!-- Capacidad -->
+        <div class="mb-3">
+          <label for="capacidad" class="form-label">Capacidad (personas) *</label>
+          <select id="capacidad" class="form-select" 
+                  [class.is-invalid]="habitacionForm.get('capacidad')?.invalid && habitacionForm.get('capacidad')?.touched"
+                  [class.is-valid]="habitacionForm.get('capacidad')?.valid && habitacionForm.get('capacidad')?.touched"
+                  formControlName="capacidad" required>
+            <option value="">Selecciona capacidad</option>
+            <option value="1">1 persona</option>
+            <option value="2">2 personas</option>
+            <option value="3">3 personas</option>
+            <option value="4">4 personas</option>
+            <option value="5">5 personas</option>
+            <option value="6">6 personas</option>
+            <option value="7">7 personas</option>
+            <option value="8">8 personas</option>
+            <option value="9">9 personas</option>
+            <option value="10">10 personas</option>
+          </select>
+          <div *ngIf="habitacionForm.get('capacidad')?.invalid && habitacionForm.get('capacidad')?.touched" class="invalid-feedback">
+            {{ getErrorMessage('capacidad') }}
+          </div>
+        </div>
+
+        <!-- Estado -->
+        <div class="mb-3">
+          <label for="estado" class="form-label">Estado de la Habitación *</label>
+          <select id="estado" class="form-select" 
+                  [class.is-invalid]="habitacionForm.get('estado')?.invalid && habitacionForm.get('estado')?.touched"
+                  [class.is-valid]="habitacionForm.get('estado')?.valid && habitacionForm.get('estado')?.touched"
+                  formControlName="estado" required>
+            <option *ngFor="let estado of estadosHabitacion" [value]="estado.value">
+              {{ estado.label }}
+            </option>
+          </select>
+          <div *ngIf="habitacionForm.get('estado')?.invalid && habitacionForm.get('estado')?.touched" class="invalid-feedback">
+            {{ getErrorMessage('estado') }}
+          </div>
+          <div class="form-text">
+            <small>
+              <strong>🟢 Disponible:</strong> Lista para asignar | 
+              <strong>🔴 Ocupada:</strong> Huésped presente | 
+              <strong>🧼 En limpieza:</strong> Post check-out | 
+              <strong>🔧 En mantenimiento:</strong> No disponible
+            </small>
+          </div>
+        </div>
+
+        <!-- Descripción -->
+        <div class="mb-3">
+          <label for="descripcion" class="form-label">Descripción *</label>
+          <textarea id="descripcion" class="form-control" 
+                    [class.is-invalid]="habitacionForm.get('descripcion')?.invalid && habitacionForm.get('descripcion')?.touched"
+                    [class.is-valid]="habitacionForm.get('descripcion')?.valid && habitacionForm.get('descripcion')?.touched"
+                    formControlName="descripcion" maxlength="255" rows="3" required 
+                    placeholder="Describe las características, amenidades y detalles de la habitación..."></textarea>
+          <div *ngIf="habitacionForm.get('descripcion')?.invalid && habitacionForm.get('descripcion')?.touched" class="invalid-feedback">
+            {{ getErrorMessage('descripcion') }}
+          </div>
+          <div class="form-text">
+            Mínimo 10 caracteres, máximo 255. Caracteres restantes: {{ 255 - (habitacionForm.get('descripcion')?.value?.length || 0) }}
+          </div>
+        </div>
+
+        <!-- Botones -->
+        <div class="text-center">
+          <button type="button" class="btn btn-secondary me-2" (click)="resetForm(); showForm = false">
+            Cancelar
+          </button>
+          <button type="submit" class="btn btn-success px-4" [disabled]="habitacionForm.invalid">
+            <i class="fa fa-save me-1"></i>
+            {{ isEditMode ? 'Actualizar' : 'Guardar' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
